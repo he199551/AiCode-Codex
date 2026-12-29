@@ -1,0 +1,18 @@
+{
+  "formatVersion": 2,
+  "version": "0.180.0",
+  "target": "aarch64-unknown-linux-musl",
+  "archiveSha256": "c8eea9cfe610150ca536473a924568a9d6fe6a11f47bc5ea4aeb7bf9cea83447",
+  "executables": [
+    {
+      "name": "codex",
+      "sha256": "d18547f82cd1c96d6610efd397cf313a64da3803bc2ee037fe20002ff65d624e",
+      "sourceArchiveSha256": "4ed8e88d543f90fb5d695303f739f3ec50a515cf1d8cf04f6c24e3d5c9b7409c"
+    },
+    {
+      "name": "codex-code-mode-host",
+      "sha256": "5b04ca9d454276596cfe9eae0b86122f6ce48cf999162dd72de374df59745773",
+      "sourceArchiveSha256": "e8bf862489d767f387807ddfd3b1c2c5fd51ecfba38d9fc432a35c83b92590e8"
+    }
+  ]
+}

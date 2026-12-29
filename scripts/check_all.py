@@ -13,6 +13,7 @@
   8. 主题图标键对账                  node scripts/sync-theme-icons.mjs --check
   9. 源码体积预警（非阻塞）          python3 scripts/check-file-growth.py
  10. 容器镜像同步脚本自测            python3 scripts/sync-container-images.py --self-test
+ 11. Codex ARM64 资产校验             python3 scripts/test-codex-runtime.py --check-assets
 
 默认一项失败后继续跑完其余项，最后汇总失败项并返回非零退出码。
 
@@ -56,6 +57,7 @@ CHECKS = (
     Check("主题图标键对账", (NODE, "scripts/sync-theme-icons.mjs", "--check")),
     Check("源码体积预警（非阻塞）", (PYTHON, "scripts/check-file-growth.py")),
     Check("容器镜像同步脚本自测", (PYTHON, "scripts/sync-container-images.py", "--self-test")),
+    Check("Codex ARM64 资产校验", (PYTHON, "scripts/test-codex-runtime.py", "--check-assets")),
 )
 
 

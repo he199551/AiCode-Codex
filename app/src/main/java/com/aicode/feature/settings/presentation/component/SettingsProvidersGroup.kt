@@ -1,6 +1,7 @@
 package com.aicode.feature.settings.presentation.component
 
 import androidx.compose.runtime.Composable
+import com.aicode.feature.agent.domain.codex.CodexProvider
 import com.aicode.feature.agent.domain.provider.model.AIProviderConfig
 import com.aicode.feature.agent.domain.provider.model.ModelMetadata
 import com.aicode.feature.settings.presentation.SettingsViewModel
@@ -33,7 +34,7 @@ internal fun SettingsProvidersGroupBody(
         with(ui) {
             when (current) {
                 SettingsSection.Providers -> ProvidersSection(
-                    providers = providers,
+                    providers = providers.filterNot { CodexProvider.isCodex(it.id) },
                     selection = selectionFor(SettingsSection.Providers),
                     onEdit = {
                         editingProvider = it
@@ -47,7 +48,7 @@ internal fun SettingsProvidersGroupBody(
                     onBatchSetEnabled = { ids, enabled -> viewModel.setProvidersEnabled(ids, enabled) }
                 )
                 SettingsSection.DefaultModels -> DefaultModelsSection(
-                    providers = providers,
+                    providers = providers.filterNot { CodexProvider.isCodex(it.id) },
                     visionProviderId = visionProviderId,
                     visionModel = visionModel,
                     compactionProviderId = compactionProviderId,

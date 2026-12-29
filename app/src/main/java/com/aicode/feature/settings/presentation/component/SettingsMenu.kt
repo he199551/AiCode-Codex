@@ -174,6 +174,12 @@ internal fun SettingsMenu(
             )
             SettingsDivider()
             SettingsRow(
+                icon = FeatherIcons.Terminal,
+                title = stringResource(SettingsSection.CodexProviders.titleRes),
+                onClick = { onOpen(SettingsSection.CodexProviders) }
+            )
+            SettingsDivider()
+            SettingsRow(
                 icon = FeatherIcons.Cpu,
                 iconKey = "settings.defaultModels",
                 title = stringResource(SettingsSection.DefaultModels.titleRes),

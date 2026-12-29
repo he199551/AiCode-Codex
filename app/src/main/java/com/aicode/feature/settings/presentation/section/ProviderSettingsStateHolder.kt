@@ -2,6 +2,8 @@ package com.aicode.feature.settings.presentation.section
 
 import android.content.Context
 import com.aicode.R
+import com.aicode.feature.agent.domain.codex.CodexConnection
+import com.aicode.feature.agent.domain.codex.CodexProvider
 import com.aicode.feature.agent.domain.provider.ModelMetadataSource
 import com.aicode.feature.agent.domain.provider.ProviderRequestConcurrencyLimiter
 import com.aicode.feature.settings.data.remote.ModelApiService
@@ -49,7 +51,8 @@ class ProviderSettingsStateHolder @Inject constructor(
     private val compactionModelSettingsRepository: CompactionModelSettingsRepository,
     private val titleModelSettingsRepository: TitleModelSettingsRepository,
     private val subagentTierSettingsRepository: SubagentTierSettingsRepository,
-    private val providerModelEvents: ProviderModelEvents
+    private val providerModelEvents: ProviderModelEvents,
+    private val codexConnection: CodexConnection
 ) : SectionStateHolder() {
     private val _providers = MutableStateFlow<List<AIProviderConfig>>(emptyList())
     val providers: StateFlow<List<AIProviderConfig>> = _providers.asStateFlow()
@@ -80,7 +83,7 @@ class ProviderSettingsStateHolder @Inject constructor(
     override fun onAttached() {
         viewModelScope.launch {
             repository.getAllProviders()
-                .collectLatest { _providers.value = it }
+                .collectLatest { entries -> _providers.value = entries.filter { codexConnection.available || !CodexProvider.isCodex(it.id) } }
         }
     }
 

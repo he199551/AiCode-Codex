@@ -657,6 +657,8 @@ private fun ReasoningEffort.labelRes(): Int = when (this) {
     ReasoningEffort.HIGH -> R.string.chat_reasoning_effort_high
     ReasoningEffort.XHIGH -> R.string.chat_reasoning_effort_xhigh
     ReasoningEffort.MAX -> R.string.chat_reasoning_effort_max
+    ReasoningEffort.ULTRA -> R.string.chat_reasoning_effort_ultra
+    ReasoningEffort.PERSISTENT -> R.string.chat_reasoning_effort_persistent
 }
 
 private fun InjectPart.labelRes(): Int = when (this) {

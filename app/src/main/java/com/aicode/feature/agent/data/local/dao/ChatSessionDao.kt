@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import com.aicode.feature.agent.data.local.entity.ChatSessionEntity
+import com.aicode.feature.agent.domain.codex.CodexProvider
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.model.DETACHED_FILE_SNAPSHOT
 import kotlinx.coroutines.flow.Flow
@@ -270,7 +271,17 @@ interface ChatSessionDao {
     suspend fun deleteByWorkspace(workspacePath: String)
 
     @Query("UPDATE chat_sessions SET providerId = :providerId, model = :model, lastInputTokens = 0 WHERE id = :id")
-    suspend fun updateProviderModel(id: String, providerId: String?, model: String?)
+    suspend fun updateProviderModelColumns(id: String, providerId: String?, model: String?)
+
+    @Transaction
+    suspend fun updateProviderModel(id: String, providerId: String?, model: String?) {
+        val previous = getById(id) ?: return
+        updateProviderModelColumns(id, providerId, model)
+        val workflow = CodexProvider.workflowId(providerId, previous.workflowId)
+        if (workflow != previous.workflowId || (CodexProvider.isCodex(providerId) && providerId != previous.providerId)) {
+            updateWorkflow(id, workflow, null)
+        }
+    }
 
     @Transaction
     suspend fun changeProviderModel(id: String, providerId: String, model: String): ChatSessionEntity? {

@@ -251,7 +251,7 @@ class ReasoningResolverTest {
 
     @Test
     fun unknownApiValue_omitsField() {
-        assertEquals(ReasoningWire.Omit, plan(ReasoningProtocol.OPENAI_CHAT, "gpt-5.6-sol", "ultra").wire)
+        assertEquals(ReasoningWire.Omit, plan(ReasoningProtocol.OPENAI_CHAT, "gpt-5.6-sol", "unknown-effort").wire)
     }
 
     @Test

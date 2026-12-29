@@ -45,7 +45,8 @@ export default defineConfig({
             {
               text: 'Models & Usage',
               items: [
-                { text: 'AI Vendors & Models', link: '/en/guide/providers' }
+                { text: 'AI Vendors & Models', link: '/en/guide/providers' },
+                { text: 'Bundled Codex', link: '/en/guide/codex' }
               ]
             }
           ]
@@ -130,6 +131,7 @@ export default defineConfig({
           text: '模型与用量',
           items: [
             { text: 'AI 供应商与模型', link: '/guide/providers' },
+            { text: '内置 Codex', link: '/guide/codex' },
             { text: '默认与专用模型', link: '/guide/default-models' },
             { text: 'Token 统计与费用', link: '/guide/token-stats' }
           ]

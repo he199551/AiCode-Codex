@@ -384,7 +384,9 @@ private val EDITABLE_REASONING_LEVELS = listOf(
     ReasoningEffort.MEDIUM,
     ReasoningEffort.HIGH,
     ReasoningEffort.XHIGH,
-    ReasoningEffort.MAX
+    ReasoningEffort.MAX,
+    ReasoningEffort.ULTRA,
+    ReasoningEffort.PERSISTENT
 )
 
 /** 档位显示名：中文 + 对应接口值（如「最高（max）」）。 */
@@ -400,6 +402,8 @@ private fun ReasoningEffort.reasoningLabelRes(): Int = when (this) {
     ReasoningEffort.HIGH -> R.string.chat_reasoning_effort_high
     ReasoningEffort.XHIGH -> R.string.chat_reasoning_effort_xhigh
     ReasoningEffort.MAX -> R.string.chat_reasoning_effort_max
+    ReasoningEffort.ULTRA -> R.string.chat_reasoning_effort_ultra
+    ReasoningEffort.PERSISTENT -> R.string.chat_reasoning_effort_persistent
 }
 
 /** 思考档位多选行：勾选表示该模型真实支持这一档。 */

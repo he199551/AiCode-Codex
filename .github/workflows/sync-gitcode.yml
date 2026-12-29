@@ -37,6 +37,8 @@ jobs:
           repo="${GITCODE_REPO:-${GITHUB_REPOSITORY#*/}}"
           echo "目标 GitCode 仓库: ${owner}/${repo}"
           git remote add gitcode "https://oauth2:${GITCODE_TOKEN}@gitcode.com/${owner}/${repo}.git"
+          git lfs fetch --all origin
+          git lfs push --all gitcode
           git push --prune gitcode \
             "+refs/heads/*:refs/heads/*" \
             "+refs/tags/*:refs/tags/*"

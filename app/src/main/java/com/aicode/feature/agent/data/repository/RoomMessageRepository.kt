@@ -1,6 +1,7 @@
 package com.aicode.feature.agent.data.repository
 
 import androidx.room.InvalidationTracker
+import androidx.room.withTransaction
 import com.aicode.feature.agent.data.local.dao.AgentMessageDao
 import com.aicode.feature.agent.data.local.database.AgentDatabase
 import com.aicode.feature.agent.data.local.entity.AgentMessageEntity
@@ -68,19 +69,34 @@ class RoomMessageRepository @Inject constructor(
         expectedHistory = expectedHistory.map { it.toEntity() }
     )
 
-    override suspend fun rewindConversation(sessionId: String, cutoff: Long) =
+    override suspend fun rewindConversation(sessionId: String, cutoff: Long) = database.withTransaction {
         dao.rewindConversation(sessionId, cutoff)
+        database.chatSessionDao().updateWorkflowState(sessionId, null)
+    }
 
-    override suspend fun updateMessageContent(id: String, content: String) = dao.updateMessageContent(id, content)
+    override suspend fun updateMessageContent(id: String, content: String) = database.withTransaction {
+        val previous = dao.getMessageById(id)
+        dao.updateMessageContent(id, content)
+        if (previous != null && previous.content != content) database.chatSessionDao().updateWorkflowState(previous.sessionId, null)
+    }
 
     override suspend fun clearThinkingSnapshots(ids: List<String>) = dao.clearThinkingSnapshots(ids)
 
-    override suspend fun deleteBySession(sessionId: String) = dao.deleteBySession(sessionId)
+    override suspend fun deleteBySession(sessionId: String) = database.withTransaction {
+        dao.deleteBySession(sessionId)
+        database.chatSessionDao().updateWorkflowState(sessionId, null)
+    }
 
-    override suspend fun deleteMessageById(id: String) = dao.deleteMessageById(id)
+    override suspend fun deleteMessageById(id: String): Unit = database.withTransaction {
+        val previous = dao.getMessageById(id)
+        dao.deleteMessageById(id)
+        previous?.let { database.chatSessionDao().updateWorkflowState(it.sessionId, null) }
+    }
 
-    override suspend fun deleteMessagesAfterTimestamp(sessionId: String, cutoffTimestamp: Long) =
+    override suspend fun deleteMessagesAfterTimestamp(sessionId: String, cutoffTimestamp: Long) = database.withTransaction {
         dao.deleteMessagesAfterTimestamp(sessionId, cutoffTimestamp)
+        database.chatSessionDao().updateWorkflowState(sessionId, null)
+    }
 
     override suspend fun getMessageIdsAfterTimestamp(sessionId: String, cutoffTimestamp: Long): List<String> =
         dao.getMessageIdsAfterTimestamp(sessionId, cutoffTimestamp)

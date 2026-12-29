@@ -11,6 +11,7 @@ internal enum class SettingsSection(@param:StringRes val titleRes: Int) {
     Appearance(R.string.settings_theme_title),
     ThemePacks(R.string.appearance_pack_title),
     Providers(R.string.settings_providers),
+    CodexProviders(R.string.codex_providers),
     ProviderEditor(R.string.settings_provider_editor),
     DefaultModels(R.string.settings_default_models),
     Mcp(R.string.settings_mcp),

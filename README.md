@@ -142,7 +142,7 @@ AiCode 是一款运行在 Android 上的通用 AI 编程助手。它内置开箱
 
 Beta 包含尚未正式发布的功能，可能存在不稳定之处，不建议作为日常主力版本。遇到问题欢迎到 [Issues](https://github.com/jieapi/aicode/issues) 反馈，并附上版本号与构建哈希。
 
-- **与正式版共存**：包名为 `com.aicode.beta`，不覆盖正式版，但应用数据互不相通（配置、记录和容器需重新准备）。
+- **与正式版共存**：包名为 `com.ai.beta`，不覆盖正式版，但应用数据互不相通（配置、记录和容器需重新准备）。
 - **仅提供 `universal` 包**：版本号形如 `x.y.z-dev.N+g<哈希>`，文件名带 7 位短哈希。
 - **通过 Actions 分发**：保留 90 天，下载需登录 GitHub；App 内更新不会推送 Beta，需手动覆盖安装。
 
@@ -187,7 +187,7 @@ Beta 包含尚未正式发布的功能，可能存在不稳定之处，不建议
 - **支持项目**：如果 AiCode 对你有帮助，欢迎点一个 [Star](https://github.com/jieapi/aicode)，也可以通过 **[爱发电](https://ifdian.net/a/jieapi)** 赞助持续维护与开发。
 - **QQ 交流群**：加入 [AiCode QQ 交流群](https://qm.qq.com/q/ByvqODJdIs)（群号：`1107110698`）。
 - **Bug 反馈 / 建议**：前往 [Issues](https://github.com/jieapi/aicode/issues)，反馈问题时建议附上复现步骤、设备型号与系统版本。
-- **贡献代码**：欢迎提交 [Pull Request](https://github.com/jieapi/aicode/pulls)。
+- **贡献代码**：欢迎提交 [Pull Request](https://github.com/jieapi/aicode/pulls)。源码构建前需安装 Git LFS，并在仓库根执行 `git lfs install`、`git lfs pull`，拉取随包 Codex 运行时。
 
 ## 项目动态
 

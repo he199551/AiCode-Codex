@@ -26,6 +26,7 @@
 ## 接入模型与查看用量
 
 - [供应商与模型](/guide/providers)：添加供应商和模型，或为同一供应商配置多把 Key（1.11.0 起）。
+- [内置 Codex](/guide/codex)：在原会话中使用随包 ARM64 Codex，多供应商、推理强度与图片附件。
 - [免费供应商](/guide/free-providers)：还没有 API Key 时，可从这里选一个试用。
 - [默认与专用模型](/guide/default-models)：分别为聊天、识图、生图和总结指定模型。
 - [Token 用量与费用](/guide/token-stats)：查看消耗统计与成本。

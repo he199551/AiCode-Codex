@@ -128,6 +128,31 @@ class ChatSessionWorkspaceRefTest {
     }
 
     @Test
+    fun codexRoutingAndThreadStateFollowProviderChangesAndHistoryEdits() = runTest {
+        val provider = "builtin:codex:first"
+        val session = useCase.newSession(first, path, provider, "gpt-5.3-codex")
+        sessions.upsert(session.toEntity())
+        assertEquals("builtin:codex", session.workflowId)
+        assertEquals("builtin:codex", useCase.newSubSession("sub", session.id, session, "explore").workflowId)
+        sessions.updateWorkflowState(session.id, "thread-state")
+        useCase.changeProviderModel(session.id, provider, "gpt-5.2-codex")
+        assertEquals("thread-state", sessions.getById(session.id)?.workflowState)
+        useCase.changeProviderModel(session.id, "builtin:codex:second", "gpt-5.3-codex")
+        assertNull(sessions.getById(session.id)?.workflowState)
+        assertEquals("builtin:codex", sessions.getById(session.id)?.workflowId)
+        sessions.updateWorkflowState(session.id, "another-thread")
+        messages.insert(AgentMessageEntity("edited", session.id, "USER", "original", 1))
+        val repository = RoomMessageRepository(messages, db)
+        repository.updateMessageContent("edited", "changed")
+        assertNull(sessions.getById(session.id)?.workflowState)
+        sessions.updateWorkflowState(session.id, "third-thread")
+        repository.rewindConversation(session.id, 1)
+        assertNull(sessions.getById(session.id)?.workflowState)
+        useCase.changeProviderModel(session.id, "api-provider", "api-model")
+        assertNull(sessions.getById(session.id)?.workflowId)
+    }
+
+    @Test
     fun fastModePersistsPerSessionAndNewSubSessionsDefaultToStandard() = runTest {
         val root = useCase.newSession(path).copy(id = "fast-root")
         sessions.upsert(root.toEntity())

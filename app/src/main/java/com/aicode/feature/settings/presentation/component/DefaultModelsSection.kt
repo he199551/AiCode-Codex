@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aicode.R
+import com.aicode.feature.agent.domain.codex.CodexProvider
 import com.aicode.core.theme.Spacing
 import com.aicode.feature.agent.domain.subagent.SubagentModelTier
 import com.aicode.feature.agent.domain.subagent.SubagentTierSelection
@@ -615,7 +616,7 @@ internal fun ModelSelectionSheet(
                                         selected = entry.provider.id == currentProviderId && entry.model == currentModel,
                                         metadata = modelMetadata[testKey],
                                         onClick = { onSelect(entry.provider.id, entry.model) },
-                                        onTest = onTestModel?.let { test -> { test(entry.provider, entry.model) } },
+                                        onTest = onTestModel?.takeUnless { CodexProvider.isCodex(entry.provider.id) }?.let { test -> { test(entry.provider, entry.model) } },
                                         testing = testKey in testingModels,
                                         result = if (onTestModel != null) testResults[testKey] else null
                                     )

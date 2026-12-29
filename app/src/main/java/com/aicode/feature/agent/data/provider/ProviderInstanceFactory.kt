@@ -1,5 +1,6 @@
 package com.aicode.feature.agent.data.provider
 
+import com.aicode.feature.agent.domain.codex.CodexProvider
 import com.aicode.feature.agent.data.remote.anthropic.AnthropicApi
 import com.aicode.feature.agent.data.remote.gemini.GeminiApi
 import com.aicode.feature.agent.data.remote.openai.OpenAIApi
@@ -40,6 +41,7 @@ class ProviderInstanceFactory @Inject constructor(
 ) : ProviderFactory {
 
     override suspend fun create(config: AIProviderConfig, scopeId: String?): AIProvider {
+        require(!CodexProvider.isCodex(config.id)) { "CODEX_WORKFLOW_REQUIRED: Select an API provider for auxiliary model calls" }
         val provider: AIProvider = when (config.type) {
             ProviderType.ANTHROPIC -> AnthropicAdapter(anthropicApi).also {
                 it.cacheBreakpointsEnabled = config.anthropicCacheBreakpoints

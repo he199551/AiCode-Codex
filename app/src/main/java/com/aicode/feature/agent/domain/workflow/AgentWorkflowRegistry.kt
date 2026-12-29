@@ -25,15 +25,19 @@ data class WorkflowDescriptor(
     val capabilities: WorkflowCapabilities = WorkflowCapabilities()
 )
 
+data class BuiltinWorkflowRegistration(val descriptor: WorkflowDescriptor, val workflow: AgentWorkflow)
+
 @Singleton
 class AgentWorkflowRegistry @Inject constructor(
-    private val defaultWorkflow: AgentWorkflow
+    private val defaultWorkflow: AgentWorkflow,
+    registrations: Set<@JvmSuppressWildcards BuiltinWorkflowRegistration> = emptySet()
 ) {
     private val lock = Any()
     private val builtinDescriptor = WorkflowDescriptor(BUILTIN_WORKFLOW_ID, "内置 Agent 工作流")
+    private val builtinEntries = registrations.associate { it.descriptor.id to (it.descriptor to it.workflow) }
     private val pluginEntries = LinkedHashMap<String, Pair<WorkflowDescriptor, AgentWorkflow>>()
 
-    private val _workflows = MutableStateFlow(listOf(builtinDescriptor))
+    private val _workflows = MutableStateFlow(listOf(builtinDescriptor) + builtinEntries.values.map { it.first })
     val workflows: StateFlow<List<WorkflowDescriptor>> = _workflows.asStateFlow()
 
     fun resolve(workflowId: String?): AgentWorkflow {
@@ -41,7 +45,7 @@ class AgentWorkflowRegistry @Inject constructor(
             return defaultWorkflow
         }
         return synchronized(lock) {
-            pluginEntries[workflowId]?.second ?: throw WorkflowNotFoundException(workflowId)
+            builtinEntries[workflowId]?.second ?: pluginEntries[workflowId]?.second ?: throw WorkflowNotFoundException(workflowId)
         }
     }
 
@@ -49,7 +53,7 @@ class AgentWorkflowRegistry @Inject constructor(
         if (workflowId.isNullOrBlank()) return null
         if (workflowId == BUILTIN_WORKFLOW_ID) return builtinDescriptor
         return synchronized(lock) {
-            pluginEntries[workflowId]?.first
+            builtinEntries[workflowId]?.first ?: pluginEntries[workflowId]?.first
         }
     }
 
@@ -65,7 +69,7 @@ class AgentWorkflowRegistry @Inject constructor(
             }
             for ((descriptor, workflow) in entries) {
                 val id = descriptor.id
-                if (id == BUILTIN_WORKFLOW_ID) continue
+                if (id == BUILTIN_WORKFLOW_ID || id in builtinEntries) continue
                 require(id.startsWith(prefix)) { "Workflow id must use plugin prefix: $id" }
                 val existingOwner = pluginEntries[id]?.first?.pluginId
                 if (existingOwner != null && existingOwner != pluginId) continue
@@ -96,7 +100,7 @@ class AgentWorkflowRegistry @Inject constructor(
     }
 
     private fun publishLocked() {
-        _workflows.value = listOf(builtinDescriptor) + pluginEntries.values.map { it.first }
+        _workflows.value = listOf(builtinDescriptor) + builtinEntries.values.map { it.first } + pluginEntries.values.map { it.first }
     }
 
     companion object {

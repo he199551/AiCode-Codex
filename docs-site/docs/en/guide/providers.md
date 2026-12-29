@@ -4,6 +4,8 @@ AiCode does not provide models itself — you need to connect at least one model
 
 The entry point is "Settings → AI Vendors".
 
+For the bundled runtime, use the separate [Codex Providers](/en/guide/codex) settings. This page covers ordinary API vendors.
+
 ## Adding a Vendor
 
 Tap + at the top-right, and a bottom sheet slides up with two tabs: "Manual Setup" and "Ready to Use".

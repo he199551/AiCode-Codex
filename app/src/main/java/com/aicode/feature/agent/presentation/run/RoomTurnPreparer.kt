@@ -40,13 +40,14 @@ class RoomTurnPreparer @Inject constructor(
     private val workflowRegistry: AgentWorkflowRegistry,
     private val turnContextFactory: TurnContextFactory
 ) {
-    /** 会话未绑定模型时写入「新会话默认模型」；返回补齐前的会话快照供后续步骤使用。 */
+    /** 会话未绑定模型时写入「新会话默认模型」，返回生效的会话快照。 */
     suspend fun bindDefaultModel(sessionId: String): ChatSession? {
         val currentSession = sessionUseCase.getSessionById(sessionId)
         if (currentSession != null && (currentSession.providerId.isNullOrBlank() || currentSession.model.isNullOrBlank())) {
             val (providerId, model) = turnContextFactory.effectiveRoomModel(currentSession)
             if (!providerId.isNullOrBlank() && !model.isNullOrBlank()) {
                 sessionUseCase.updateProviderModel(sessionId, providerId, model)
+                return sessionUseCase.getSessionById(sessionId)
             }
         }
         return currentSession

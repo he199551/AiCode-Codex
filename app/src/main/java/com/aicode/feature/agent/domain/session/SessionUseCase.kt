@@ -3,6 +3,7 @@ package com.aicode.feature.agent.domain.session
 import android.content.Context
 import com.aicode.R
 import com.aicode.core.util.FileLogger
+import com.aicode.feature.agent.domain.codex.CodexProvider
 import com.aicode.feature.agent.domain.model.AgentMode
 import com.aicode.feature.agent.domain.model.ChatSession
 import com.aicode.feature.agent.domain.model.GoalStatus
@@ -67,6 +68,7 @@ class SessionUseCase @Inject constructor(
             mode = mode,
             providerId = providerId,
             model = model,
+            workflowId = CodexProvider.workflowId(providerId, null),
             reasoningEffort = runCatching { ReasoningEffort.valueOf(reasoningEffort) }.getOrDefault(ReasoningEffort.MEDIUM)
         )
     }
@@ -223,6 +225,7 @@ class SessionUseCase @Inject constructor(
             mode = resolveChildMode(mode, parent.mode),
             providerId = providerId ?: parent.providerId,
             model = model ?: parent.model,
+            workflowId = CodexProvider.workflowId(providerId ?: parent.providerId, null),
             reasoningEffort = reasoningEffort ?: parent.reasoningEffort,
             parentId = parentId,
             subagentType = subagentType

@@ -6,13 +6,14 @@ import org.junit.Test
 class ReasoningEffortTest {
 
     @Test
-    fun fromValues_parsesAllSeven() {
+    fun fromValues_parsesSupportedLevels() {
         assertEquals(
             listOf(
                 ReasoningEffort.NONE, ReasoningEffort.MINIMAL, ReasoningEffort.LOW,
-                ReasoningEffort.MEDIUM, ReasoningEffort.HIGH, ReasoningEffort.XHIGH, ReasoningEffort.MAX
+                ReasoningEffort.MEDIUM, ReasoningEffort.HIGH, ReasoningEffort.XHIGH, ReasoningEffort.MAX,
+                ReasoningEffort.ULTRA, ReasoningEffort.PERSISTENT
             ),
-            ReasoningEffort.fromValues(listOf("none", "minimal", "low", "medium", "high", "xhigh", "max"))
+            ReasoningEffort.fromValues(listOf("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"))
         )
     }
 
@@ -28,7 +29,7 @@ class ReasoningEffortTest {
     fun fromValues_filtersUnknown() {
         assertEquals(
             listOf(ReasoningEffort.LOW, ReasoningEffort.HIGH),
-            ReasoningEffort.fromValues(listOf("low", "ultra", "high"))
+            ReasoningEffort.fromValues(listOf("low", "unknown", "high"))
         )
     }
 

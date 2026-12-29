@@ -26,6 +26,7 @@ jobs:
           # versionCode 由 build.gradle.kts 的 gitCommitCount() 取 git rev-list --count HEAD，
           # 浅克隆（默认 depth=1）会得到 1，必须拉完整历史，否则 Release APK 版本号错乱。
           fetch-depth: 0
+          lfs: true
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4

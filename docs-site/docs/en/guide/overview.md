@@ -25,6 +25,7 @@ Entries marked with a version (e.g. "since 1.11.0") were introduced in that vers
 | Entry | Description |
 | --- | --- |
 | [AI Vendors](/en/guide/providers) | Connect model services, manage model lists, multi-key mode (since 1.11.0), thinking effort |
+| [Bundled Codex](/en/guide/codex) | ARM64 runtime in the existing chat, with multiple providers, reasoning effort and attachments |
 | Default & dedicated models | Default model for new sessions, plus dedicated models for image recognition, image generation and title summarization |
 | MCP servers | Connect external tools, global and project-level configuration |
 | Skills | On-demand specialist extension packs |

@@ -12,7 +12,9 @@ enum class ReasoningEffort(val apiValue: String) {
     MEDIUM("medium"),
     HIGH("high"),
     XHIGH("xhigh"),
-    MAX("max");
+    MAX("max"),
+    ULTRA("ultra"),
+    PERSISTENT("persistent");
 
     companion object {
         /** 把 models.dev 的 effort values 解析为可识别的档位列表（保持 values 顺序）。 */

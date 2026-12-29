@@ -5,6 +5,8 @@ import com.aicode.core.net.GitHubMirrorLookup
 import com.aicode.core.net.RepoDataFetcher
 import com.aicode.core.util.FileLogger
 import com.aicode.feature.settings.data.local.CustomModelMetadataStore
+import com.aicode.feature.agent.domain.codex.CodexModelCatalog
+import com.aicode.feature.agent.domain.codex.CodexProvider
 import com.aicode.feature.agent.domain.provider.ModelMetadataSource
 import com.aicode.feature.agent.domain.provider.model.ModelMetadata
 import com.aicode.feature.agent.domain.provider.model.ProviderType
@@ -33,7 +35,8 @@ import javax.inject.Singleton
 class ModelMetadataService @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val customModelMetadataStore: CustomModelMetadataStore,
-    private val mirrorLookup: GitHubMirrorLookup
+    private val mirrorLookup: GitHubMirrorLookup,
+    private val codexCatalog: CodexModelCatalog = CodexModelCatalog(context)
 ) : ModelMetadataSource {
     private val json = Json { ignoreUnknownKeys = true }
     private val activeCatalogParses = java.util.concurrent.atomic.AtomicInteger(0)
@@ -56,8 +59,8 @@ class ModelMetadataService @Inject constructor(
 
     override suspend fun resolve(providerId: String, type: ProviderType, modelId: String): ModelMetadata =
         withContext(Dispatchers.IO) {
-            val catalog = loadCatalog()
-            val auto = findMetadata(catalog, type, modelId) ?: default(type, modelId)
+            val auto = if (CodexProvider.isCodex(providerId)) codexCatalog.metadata(providerId, modelId)
+                else findMetadata(loadCatalog(), type, modelId) ?: default(type, modelId)
             mergeCustom(providerId, modelId, auto)
         }
 
@@ -69,9 +72,10 @@ class ModelMetadataService @Inject constructor(
 
     override suspend fun resolveAll(providerId: String, type: ProviderType, modelIds: List<String>): Map<String, ModelMetadata> =
         withContext(Dispatchers.IO) {
-            val catalog = loadCatalog()
+            val catalog = if (CodexProvider.isCodex(providerId)) null else loadCatalog()
             modelIds.associateWith { modelId ->
-                val auto = findMetadata(catalog, type, modelId) ?: default(type, modelId)
+                val auto = if (CodexProvider.isCodex(providerId)) codexCatalog.metadata(providerId, modelId)
+                else findMetadata(requireNotNull(catalog), type, modelId) ?: default(type, modelId)
                 mergeCustom(providerId, modelId, auto)
             }
         }

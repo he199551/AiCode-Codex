@@ -294,6 +294,8 @@ internal fun SettingsSectionContent(
                                     SettingsSection.Permissions,
                                     SettingsSection.AppPermissions ->
                                         SettingsSystemGroupBody(current, groups.system, ui)
+                                    SettingsSection.CodexProviders ->
+                                        com.aicode.feature.settings.presentation.codex.CodexSettingsSection()
                                     SettingsSection.Providers,
                                     SettingsSection.DefaultModels ->
                                         SettingsProvidersGroupBody(current, groups.providers, ui)

@@ -142,7 +142,7 @@ To try it, download the RC from the Releases page, or switch Settings → About 
 
 Beta builds contain features that have not been officially released yet and may be unstable; they are not recommended as your daily driver. If something breaks, please open an [Issue](https://github.com/jieapi/aicode/issues) with the version number and build hash.
 
-- **Installs side by side with the stable app**: the package name is `com.aicode.beta`, so it never replaces the stable app, but the two keep separate data (providers, history and containers must be set up again).
+- **Installs side by side with the stable app**: the package name is `com.ai.beta`, so it never replaces the stable app, but the two keep separate data (providers, history and containers must be set up again).
 - **`universal` only**: the version looks like `x.y.z-dev.N+g<hash>` and the file name carries a 7-character short hash.
 - **Distributed via Actions**: artifacts are kept for 90 days and downloading them requires signing in to GitHub; in-app updates never deliver Beta builds, so install newer ones manually.
 
@@ -187,7 +187,7 @@ Most ARM64 phones should use `aicode-arm64-<version>.apk` (the smallest). If you
 - **Support the project**: if AiCode helps you, a [Star](https://github.com/jieapi/aicode) is appreciated, and you can also sponsor ongoing development on **[Afdian](https://ifdian.net/a/jieapi)**.
 - **QQ group**: join the [AiCode QQ group](https://qm.qq.com/q/ByvqODJdIs) (group number: `1107110698`).
 - **Bug reports / suggestions**: open an [Issue](https://github.com/jieapi/aicode/issues) with reproduction steps, device model and OS version.
-- **Contributing**: pull requests are welcome at [Pull Request](https://github.com/jieapi/aicode/pulls).
+- **Contributing**: pull requests are welcome at [Pull Request](https://github.com/jieapi/aicode/pulls). Before building from source, install Git LFS and run `git lfs install` and `git lfs pull` in the repository root to fetch the bundled Codex runtime.
 
 ## Project Activity
 

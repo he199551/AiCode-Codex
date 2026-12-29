@@ -359,6 +359,8 @@ private fun ReasoningEffort.labelRes(): Int = when (this) {
     ReasoningEffort.HIGH -> com.aicode.R.string.chat_reasoning_effort_high
     ReasoningEffort.XHIGH -> com.aicode.R.string.chat_reasoning_effort_xhigh
     ReasoningEffort.MAX -> com.aicode.R.string.chat_reasoning_effort_max
+    ReasoningEffort.ULTRA -> com.aicode.R.string.chat_reasoning_effort_ultra
+    ReasoningEffort.PERSISTENT -> com.aicode.R.string.chat_reasoning_effort_persistent
 }
 
 /**

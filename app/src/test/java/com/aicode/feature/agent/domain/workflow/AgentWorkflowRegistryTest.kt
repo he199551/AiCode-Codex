@@ -13,6 +13,18 @@ class AgentWorkflowRegistryTest {
     private val registry = AgentWorkflowRegistry(defaultWorkflow)
 
     @Test
+    fun additionalBuiltinIsResolvedAndCannotBeReplacedOrRemovedByPlugins() {
+        val codex = mockk<AgentWorkflow>(relaxed = true)
+        val descriptor = WorkflowDescriptor("builtin:codex", "Codex", capabilities = WorkflowCapabilities(attachments = true))
+        val extended = AgentWorkflowRegistry(defaultWorkflow, setOf(BuiltinWorkflowRegistration(descriptor, codex)))
+        extended.syncPluginWorkflows("builtin", listOf(descriptor to defaultWorkflow))
+        extended.unregisterPlugin("builtin")
+        assertSame(codex, extended.resolve(descriptor.id))
+        assertEquals(descriptor, extended.findDescriptor(descriptor.id))
+        assertEquals(listOf(AgentWorkflowRegistry.BUILTIN_WORKFLOW_ID, descriptor.id), extended.workflows.value.map { it.id })
+    }
+
+    @Test
     fun initialState_containsOnlyBuiltinWorkflow() {
         val list = registry.workflows.value
         assertEquals(1, list.size)
