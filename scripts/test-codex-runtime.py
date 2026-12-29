@@ -98,7 +98,8 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             assert not any("### \u0060" + name + "\u0060" in json.dumps(specs) for name in forbidden)
             assert payload["model"] == MODEL
             assert payload["reasoning"]["effort"] == "high"
-            texts = [part.get("text", "") for item in payload["input"] for part in item.get("content", []) if isinstance(part, dict)]
+            latest_user = next((item for item in reversed(payload["input"]) if item.get("role") == "user"), {})
+            texts = [part.get("text", "") for part in latest_user.get("content", []) if isinstance(part, dict)]
             if any("fixture-fail" in text for text in texts):
                 self.send_response(400)
                 self.send_header("Content-Type", "application/json")
@@ -256,6 +257,13 @@ def protocol_test(binary, directory):
         assert connection.tools == 1 and connection.text == "Fixture OK"
         assert connection.host_observed, "The bundled Code Mode host was not started"
         assert connection.usage["total"]["inputTokens"] == 20
+        process_id = connection.process.pid
+        response = connection.request("thread/resume", dict(threadId=thread_id, cwd=str(workspace), model=MODEL, modelProvider="aicode", approvalPolicy="on-request", sandbox="read-only", baseInstructions="Continue using host tools only."))
+        assert response["thread"]["id"] == thread_id
+        connection.text = ""
+        connection.finish(connection.start_turn(thread_id, "Continue in the same process"))
+        assert connection.process.pid == process_id and connection.text == "Fixture OK"
+        assert connection.usage["total"]["inputTokens"] == 30
     finally:
         connection.close()
     connection = Rpc(binary, home, workspace, settings)
@@ -263,12 +271,16 @@ def protocol_test(binary, directory):
         response = connection.request("thread/resume", dict(threadId=thread_id, cwd=str(workspace), model=MODEL, modelProvider="aicode", sandbox="read-only"))
         assert response["thread"]["id"] == thread_id
         connection.finish(connection.start_turn(thread_id, "Continue"))
-        assert connection.usage["total"]["inputTokens"] == 30
+        assert connection.usage["total"]["inputTokens"] == 40
         turn = connection.start_turn(thread_id, "fixture-cancel")
         assert server.started.wait(timeout=10), "Model request did not start"
         connection.request("turn/interrupt", dict(threadId=thread_id, turnId=turn))
         connection.finish(turn, "interrupted")
         server.release.set()
+        connection.text = ""
+        connection.finish(connection.start_turn(thread_id, "Continue after interrupt"))
+        assert connection.text == "Fixture OK"
+        assert connection.usage["total"]["inputTokens"] == 50
         connection.finish(connection.start_turn(thread_id, "fixture-fail"), "failed")
     finally:
         server.release.set()
@@ -279,7 +291,7 @@ def protocol_test(binary, directory):
     assert outputs and "hello from app" in json.dumps(outputs), outputs
     assert any(isinstance(item.get("output"), list) and any(part.get("type") == "input_image" for part in item["output"]) for item in outputs), ("Tool images were not forwarded through Code Mode", outputs)
     assert any(part.get("type") == "input_image" for item in server.requests[0]["input"] for part in item.get("content", []) if isinstance(part, dict))
-    print(f"PASS: exact HTTP identity {USER_AGENT}, real Code Mode host, JS -> App tools, stream, images, effort, usage, cross-process resume, interrupt, errors; native commands and patch disabled")
+    print(f"PASS: exact HTTP identity {USER_AGENT}, real Code Mode host, JS -> App tools, stream, images, effort, usage, same-process reuse, loaded-thread resume, cross-process resume, post-interrupt reuse, errors; native commands and patch disabled")
 
 
 def main():

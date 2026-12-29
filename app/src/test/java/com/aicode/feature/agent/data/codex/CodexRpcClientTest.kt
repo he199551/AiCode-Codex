@@ -81,6 +81,33 @@ class CodexRpcClientTest {
     }
 
     @Test
+    fun discardedNotificationsKeepTheLatestUsageAndRejectPendingServerRequests() = runBlocking {
+        val process = CodexTestProcess()
+        val rejected = CompletableDeferred<JsonObject>()
+        process.serve { request ->
+            if (request["method"] != null) process.result(request, JsonPrimitive("ok"))
+            else rejected.complete(request)
+        }
+        CodexRpcClient(process, CodexClientIdentity("1.2.3")).use { client ->
+            for (usage in listOf(CodexUsage(20, 6, 4), CodexUsage(10, 3, 2))) {
+                process.send(buildJsonObject {
+                    put("method", "thread/tokenUsage/updated")
+                    putJsonObject("params") { put("threadId", "thread"); putJsonObject("tokenUsage") { put("total", usage.toJson()) } }
+                })
+            }
+            process.send(buildJsonObject { put("id", "old-call"); put("method", "item/tool/call"); putJsonObject("params") {} })
+            client.request("barrier", buildJsonObject {})
+            client.discardPendingMessages()
+            assertEquals(CodexUsage(20, 6, 4), client.usageFor("thread"))
+            assertEquals("old-call", withTimeout(5_000) { rejected.await() }["id"]?.jsonPrimitive?.content)
+            assertNotNull(rejected.await()["error"])
+            assertTrue(client.isAlive)
+            client.close()
+            assertFalse(client.isAlive)
+        }
+    }
+
+    @Test
     fun timedOutRequestDoesNotPoisonTheNextRequest() = runBlocking {
         val process = CodexTestProcess()
         process.serve { request ->

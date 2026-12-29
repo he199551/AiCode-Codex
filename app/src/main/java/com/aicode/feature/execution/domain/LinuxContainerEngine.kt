@@ -28,8 +28,10 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.*
 import java.io.File
 import java.io.InputStreamReader
+import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -762,6 +764,24 @@ class LinuxContainerEngine @Inject constructor(
             return ContainerRuntime.PROOT
         }
         return ContainerRuntime.TAWCROOT
+    }
+
+    fun stdioEnvironmentKey(): String {
+        val profile = currentProfile
+        val rootfs = containerInstaller.rootfsDirFor(profile)
+        val stat = runCatching { android.system.Os.stat(rootfs.absolutePath) }.getOrNull()
+        val marker = File(rootfs, if (profile.isBuiltin) ".installed" else ".installed_custom")
+        val identity = buildJsonObject {
+            put("profile", Json.encodeToJsonElement(ContainerProfile.serializer(), profile))
+            put("rootfs", rootfs.absolutePath)
+            stat?.let { put("device", it.st_dev); put("inode", it.st_ino) }
+            put("installedAt", marker.lastModified())
+            putJsonObject("environment") {
+                (buildSharedContainerEnv(profile) + profile.env).toSortedMap().forEach { (key, value) -> put(key, value) }
+            }
+        }
+        // 环境可能包含代理认证，仅向调用方提供摘要。
+        return MessageDigest.getInstance("SHA-256").digest(identity.toString().toByteArray()).joinToString("") { "%02x".format(it) }
     }
 
     /**

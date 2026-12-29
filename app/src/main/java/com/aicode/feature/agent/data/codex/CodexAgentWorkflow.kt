@@ -2,6 +2,7 @@ package com.aicode.feature.agent.data.codex
 
 import android.content.Context
 import com.aicode.R
+import com.aicode.core.util.FileLogger
 import com.aicode.feature.agent.domain.provider.ModelMetadataSource
 import com.aicode.feature.agent.domain.provider.ReasoningResolver
 import com.aicode.feature.agent.domain.provider.reasoningProtocolOf
@@ -28,7 +29,7 @@ import javax.inject.Singleton
 @Singleton
 class CodexAgentWorkflow @Inject constructor(
     @param:ApplicationContext private val appContext: Context,
-    private val runtime: CodexRuntime,
+    private val sessions: CodexSessionPool,
     private val providers: AIProviderRepository,
     private val preferences: CodexPreferences,
     private val metadataSource: ModelMetadataSource,
@@ -38,7 +39,9 @@ class CodexAgentWorkflow @Inject constructor(
     private val backends: ExecutionBackendRegistry
 ) : AgentWorkflow {
     override fun executeEvents(userRequest: String, context: AgentContext, tools: List<AgentTool>): Flow<AgentEvent> = channelFlow {
-        var client: CodexRpcClient? = null
+        var lease: CodexSessionPool.Lease? = null
+        var reusable = false
+        var cancelled = false
         var threadId: String? = null
         var activeTurnId: String? = null
         var currentContext = context
@@ -52,9 +55,12 @@ class CodexAgentWorkflow @Inject constructor(
             check(CodexProvider.isCodex(provider.id) && provider.isEnabled && provider.hasUsableApiKey) { appContext.getString(R.string.codex_invalid_provider) }
             val selectedModel = turn.model?.takeIf { it.isNotBlank() } ?: provider.effectiveModel
             val options = preferences.options(provider.id)
-            val connection = runtime.start(provider, context.projectRoot)
-            client = connection
-            connection.initialize()
+            binding.checkActive(backends)
+            val acquireStarted = System.nanoTime()
+            val acquired = sessions.acquire(turn.sessionRef, provider, context.projectRoot, options, binding)
+            lease = acquired
+            val connection = acquired.client
+            val connectedAt = System.nanoTime()
             val toolSchemas = toolBridge.schemas(tools)
             val toolSignature = CodexToolNames.wireName(toolSchemas.toString())
             val stored = CodexThreadState.decode(turn.workflowState)?.takeIf { it.matches(provider.id, context.projectRoot, toolSignature) }
@@ -80,9 +86,11 @@ class CodexAgentWorkflow @Inject constructor(
                 openThread()
             }
             threadId = response.getValue("thread").jsonObject.getValue("id").jsonPrimitive.content
-            val threadState = CodexThreadState(requireNotNull(threadId), provider.id, context.projectRoot, toolSignature, if (resumed) stored?.usage ?: CodexUsage() else CodexUsage())
+            FileLogger.d("Codex", "app-server reused=${acquired.reused} acquireMs=${(connectedAt - acquireStarted) / 1_000_000} threadMs=${(System.nanoTime() - connectedAt) / 1_000_000}")
+            val baseline = if (resumed) connection.usageFor(requireNotNull(threadId)) ?: stored?.usage ?: CodexUsage() else CodexUsage()
+            val threadState = CodexThreadState(requireNotNull(threadId), provider.id, context.projectRoot, toolSignature, baseline)
             state = threadState
-            val mapper = CodexEventMapper(threadState.usage) { send(it) }
+            val mapper = CodexEventMapper(threadState.usage) { if (this@channelFlow.isActive) send(it) }
             events = mapper
             val metadata = metadataSource.resolve(provider.id, provider.type, selectedModel)
             val plan = ReasoningResolver.plan(reasoningProtocolOf(provider), selectedModel, context.reasoningEffort ?: options["model_reasoning_effort"], metadata.toReasoningCapability())
@@ -92,6 +100,7 @@ class CodexAgentWorkflow @Inject constructor(
                 ReasoningWire.DisableEffortNone -> "none"
                 else -> null
             }
+            binding.checkActive(backends)
             val startedAt = System.currentTimeMillis()
             val started = connection.request("turn/start", buildJsonObject {
                 put("threadId", threadId)
@@ -107,6 +116,13 @@ class CodexAgentWorkflow @Inject constructor(
                 val message = withTimeout(300_000) { connection.receive() }
                 val method = message["method"]?.jsonPrimitive?.content ?: continue
                 val parameters = message["params"]?.jsonObject ?: buildJsonObject {}
+                val eventThread = parameters["threadId"]?.jsonPrimitive?.content
+                val eventTurn = parameters["turnId"]?.jsonPrimitive?.content
+                    ?: (parameters["turn"] as? JsonObject)?.get("id")?.jsonPrimitive?.content
+                if ((eventThread != null && eventThread != threadId) || (eventTurn != null && eventTurn != activeTurnId)) {
+                    message["id"]?.let { connection.reject(it) }
+                    continue
+                }
                 if (message["id"] != null) {
                     when (method) {
                         "item/tool/call" -> {
@@ -123,13 +139,13 @@ class CodexAgentWorkflow @Inject constructor(
                     }
                     continue
                 }
-                if (parameters["threadId"]?.jsonPrimitive?.content?.let { it != threadId } == true) continue
                 mapper.accept(method, parameters)
                 if (method == "turn/completed") {
                     val completed = parameters.getValue("turn").jsonObject
                     val status = completed.getValue("status").jsonPrimitive.content
                     mapper.flush(withUsage = true)
                     activeTurnId = null
+                    reusable = true
                     finished = true
                     if (status == "completed") {
                         turn.persistence.recordLlmCall(LlmCallStats(
@@ -149,24 +165,49 @@ class CodexAgentWorkflow @Inject constructor(
         } catch (timeout: TimeoutCancellationException) {
             events?.flush(withUsage = true)
             send(AgentEvent.Failed(appContext.getString(R.string.codex_timeout)))
-        } catch (cancelled: CancellationException) {
-            throw cancelled
+        } catch (error: CancellationException) {
+            cancelled = true
+            throw error
         } catch (error: Exception) {
             events?.flush(withUsage = true)
             send(AgentEvent.Failed(error.message ?: appContext.getString(R.string.codex_turn_failed)))
         } finally {
             withContext(NonCancellable + Dispatchers.IO) {
-                val connection = client
-                if (connection != null && activeTurnId != null) {
-                    runCatching {
-                        withTimeout(2_000) {
-                            connection.request("turn/interrupt", buildJsonObject { put("threadId", threadId); put("turnId", activeTurnId) }, 1_500)
-                        }
+                try {
+                    val connection = lease?.client
+                    if (connection != null && activeTurnId != null) {
+                        val interrupted = runCatching {
+                            withTimeout(2_000) {
+                                connection.request("turn/interrupt", buildJsonObject { put("threadId", threadId); put("turnId", activeTurnId) }, 1_500)
+                                while (true) {
+                                    val message = connection.receive()
+                                    val parameters = message["params"]?.jsonObject ?: continue
+                                    val eventThread = parameters["threadId"]?.jsonPrimitive?.content
+                                    val eventTurn = parameters["turnId"]?.jsonPrimitive?.content
+                                        ?: (parameters["turn"] as? JsonObject)?.get("id")?.jsonPrimitive?.content
+                                    if ((eventThread != null && eventThread != threadId) || (eventTurn != null && eventTurn != activeTurnId)) {
+                                        message["id"]?.let { connection.reject(it) }
+                                        continue
+                                    }
+                                    if (message["id"] != null) {
+                                        connection.reject(message.getValue("id"))
+                                        continue
+                                    }
+                                    when (message["method"]?.jsonPrimitive?.content) {
+                                        "thread/tokenUsage/updated" -> events?.accept("thread/tokenUsage/updated", parameters)
+                                        "turn/completed" -> if (parameters["turn"]?.jsonObject?.get("id")?.jsonPrimitive?.content == activeTurnId) break
+                                    }
+                                }
+                            }
+                        }.isSuccess
+                        reusable = cancelled && interrupted
                     }
-                }
-                connection?.close()
-                state?.let { previous ->
-                    runCatching { context.turn?.persistence?.persistWorkflowState(previous.copy(usage = events?.usage ?: previous.usage).encode()) }
+                    state?.let { previous ->
+                        val usage = connection?.usageFor(previous.threadId) ?: events?.usage ?: previous.usage
+                        runCatching { context.turn?.persistence?.persistWorkflowState(previous.copy(usage = usage).encode()) }
+                    }
+                } finally {
+                    lease?.release(reusable)
                 }
             }
         }

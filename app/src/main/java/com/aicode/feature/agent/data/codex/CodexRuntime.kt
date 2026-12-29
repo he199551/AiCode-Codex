@@ -38,6 +38,8 @@ class CodexRuntime @Inject constructor(
         get() = Build.SUPPORTED_ABIS.firstOrNull() == "arm64-v8a" &&
             runCatching { context.assets.open("codex/codex-arm64.bin").close() }.isSuccess
 
+    fun environmentKey(): String = launcher.environmentKey()
+
     suspend fun start(provider: AIProviderConfig, workspace: String?, optionsOverride: Map<String, String>? = null): CodexRpcClient = withContext(Dispatchers.IO) {
         check(available) { context.getString(R.string.codex_arm64_only) }
         val directory = install()

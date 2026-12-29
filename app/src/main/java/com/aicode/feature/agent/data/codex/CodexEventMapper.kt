@@ -8,6 +8,7 @@ class CodexEventMapper(private val baseline: CodexUsage = CodexUsage(), private 
     private val texts = linkedMapOf<String, StringBuilder>()
     private val completed = linkedSetOf<String>()
     private val reasoning = StringBuilder()
+    private var messageId: String? = null
     var usage: CodexUsage = baseline
         private set
     val inputTokens: Int get() = (usage.input - baseline.input).coerceAtLeast(0)
@@ -23,11 +24,12 @@ class CodexEventMapper(private val baseline: CodexUsage = CodexUsage(), private 
                 if (completed.isNotEmpty() && id !in completed) flush()
                 val text = texts.getOrPut(id) { StringBuilder() }
                 text.append(parameters.getValue("delta").jsonPrimitive.content)
-                publish(AgentEvent.AssistantDelta(text.toString(), id))
+                publish(AgentEvent.AssistantDelta(text.toString(), assistantMessageId(id)))
             }
             "item/reasoning/summaryTextDelta", "item/reasoning/textDelta" -> {
+                if (completed.isNotEmpty()) flush()
                 reasoning.append(parameters.getValue("delta").jsonPrimitive.content)
-                publish(AgentEvent.ReasoningDelta(reasoning.toString(), parameters.getValue("itemId").jsonPrimitive.content))
+                publish(AgentEvent.ReasoningDelta(reasoning.toString(), assistantMessageId(parameters.getValue("itemId").jsonPrimitive.content)))
             }
             "item/completed" -> {
                 val item = parameters["item"]?.jsonObject ?: return
@@ -40,7 +42,9 @@ class CodexEventMapper(private val baseline: CodexUsage = CodexUsage(), private 
             "thread/tokenUsage/updated" -> {
                 val update = parameters["tokenUsage"]?.jsonObject ?: return
                 val last = update["last"]?.jsonObject ?: return
-                usage = CodexUsage.fromJson(update["total"])
+                val total = CodexUsage.fromJson(update["total"])
+                if (total.input < usage.input || total.output < usage.output || total.cached < usage.cached) return
+                usage = total
                 val budget = update["modelContextWindow"]?.jsonPrimitive?.intOrNull ?: 0
                 if (budget > 0) publish(AgentEvent.ContextUsage(last["inputTokens"]?.jsonPrimitive?.intOrNull ?: 0, budget, false))
             }
@@ -51,15 +55,16 @@ class CodexEventMapper(private val baseline: CodexUsage = CodexUsage(), private 
     suspend fun flush(withUsage: Boolean = false, toolCalls: List<ToolCall> = emptyList()) {
         val ready = if (withUsage) texts.keys.toList() else completed.toList()
         if (ready.isEmpty() && toolCalls.isNotEmpty()) {
-            publish(AgentEvent.AssistantText(content = "", toolCalls = toolCalls, reasoning = reasoning.toString(), messageId = "codex_call_" + toolCalls.first().id))
+            publish(AgentEvent.AssistantText(content = "", toolCalls = toolCalls, reasoning = reasoning.toString(), messageId = messageId ?: "codex_call_" + toolCalls.first().id))
             reasoning.clear()
+            messageId = null
         }
         for ((index, id) in ready.withIndex()) {
             val countUsage = withUsage && index == ready.lastIndex
             publish(AgentEvent.AssistantText(
                 content = texts.remove(id)?.toString().orEmpty(),
                 toolCalls = if (index == ready.lastIndex) toolCalls else emptyList(),
-                messageId = id,
+                messageId = messageId ?: id,
                 reasoning = reasoning.toString(),
                 inputTokens = if (countUsage) inputTokens else 0,
                 outputTokens = if (countUsage) outputTokens else 0,
@@ -67,6 +72,10 @@ class CodexEventMapper(private val baseline: CodexUsage = CodexUsage(), private 
             ))
             completed.remove(id)
             reasoning.clear()
+            messageId = null
         }
     }
+
+    // Codex 的思考与正文是不同 item，但必须更新同一条流式助手消息。
+    private fun assistantMessageId(itemId: String): String = messageId ?: itemId.also { messageId = it }
 }

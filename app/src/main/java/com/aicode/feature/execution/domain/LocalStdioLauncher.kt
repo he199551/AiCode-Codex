@@ -6,6 +6,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 interface LocalStdioLauncher {
+    fun environmentKey(): String
     suspend fun start(program: String, arguments: List<String>, workspace: String?, environment: Map<String, String>): Process
 }
 
@@ -13,6 +14,8 @@ interface LocalStdioLauncher {
 class ContainerStdioLauncher @Inject constructor(
     private val engine: LinuxContainerEngine
 ) : LocalStdioLauncher {
+    override fun environmentKey(): String = engine.stdioEnvironmentKey()
+
     override suspend fun start(
         program: String,
         arguments: List<String>,

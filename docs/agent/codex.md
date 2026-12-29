@@ -14,9 +14,11 @@
 ## 原会话窗口与工作流
 
 - `agent/data/codex/` 实现协议与工作流，经 `CodexModule` 的 `BuiltinWorkflowRegistration` 注册为 `builtin:codex`；不要伪装成插件，也不要在 `AgentRunManager` 堆 Codex 分支。
-- 采用 `codex app-server` 的 stdio JSON-RPC：完成 `initialize` / `initialized` 后使用 `thread/start`、`thread/resume`、`turn/start`、`turn/interrupt`；stdout 只读协议，stderr 单独记日志，不解析终端界面文字。
+- 采用 `codex app-server` 的 stdio JSON-RPC：`CodexSessionPool` 按完整 `SessionRef` 为每个会话独占进程并跨轮复用，同一会话串行使用连接，不同会话不共享事件队列。每个新进程只执行一次 `initialize` / `initialized`；每轮仍执行 `thread/start` 或 `thread/resume`，刷新提示词、模型和权限，再 `turn/start`。stdout 只读协议，stderr 单独记日志，不解析终端界面文字。
+- 空闲 5 分钟自动关闭，最多保留 2 个空闲进程，超限按最近使用顺序回收；活动和等待中的会话不参与空闲回收。供应商、凭据、配置、工作区、后端实例/环境或实际容器与代理环境变化时，下次使用前重建。实际环境指纹由 execution 的 stdio 端口提供，只传摘要，不记录代理认证。
+- 停止时发送 `turn/interrupt`，收到匹配线程与轮次的 `turn/completed` 后才允许复用；确认超时、断连或协议异常则丢弃连接，下一轮恢复已持久化线程，不自动重发已开始的请求。服务器回调和通知均校验线程与轮次；RPC 保留每线程最新累计用量，清理旧通知不会丢掉计费基线。
 - `CodexClientIdentity` 从随包 `codex/runtime.json` 取版本；握手 `clientInfo.name` 固定 `codex_cli_rs`、不带 App title/version，受管 `http_headers` 同时锁定 `originator: codex_cli_rs` 和精确的 `User-Agent: codex_cli_rs/<运行时版本>`。配置仍用本地供应商键 `aicode`，不能把它当作对外客户端标识；HTTP 头通过 `-c` 覆盖项目配置。
-- 复用原会话列表、聊天窗口和 `AgentEvent` 渲染/落库链路；将 Codex thread 标识经 `TurnPersistence.persistWorkflowState` 保存到 `ChatSession.workflowState`，由 `workflowId` 恢复工作流。流式输出、工具状态、审批、失败与取消均接回原有会话状态。
+- 复用原会话列表、聊天窗口和 `AgentEvent` 渲染/落库链路；将 Codex thread 标识经 `TurnPersistence.persistWorkflowState` 保存到 `ChatSession.workflowState`，由 `workflowId` 恢复工作流。流式输出、工具状态、审批、失败与取消均接回原有会话状态。调用耗时仍从 `turn/start` 前计时；Debug 日志 `Codex` 的 `reused`、`acquireMs`、`threadMs` 分别记录进程是否复用、连接获取（含冷启动/初始化或排队）与线程准备耗时，不能用原调用耗时替代完整启动耗时。
 - `builtin:codex:` 前缀供应商仍存原供应商仓库（Key 经 Keystore），但不能交给 HTTP `ProviderFactory`。`SessionUseCase` / `ChatSessionDao` 将供应商切换原子路由到对应工作流；换供应商及编辑/回滚历史须清空线程状态，同供应商换模型保留线程。
 - 原模型选择器和 `ReasoningEffortSelector` 沿用会话的 `providerId` / `model` / `reasoningEffort` / Fast 状态；请求与 UI 共用 `ModelMetadataSource` 和 `ReasoningResolver`，避免只更新显示或静默丢掉强度。
 - Codex 能力来自受管 `models.json` / `model/list`；不能用普通 API 的在线目录覆盖。`ProviderSettingsStateHolder` 在不支持运行时的设备上隐藏 Codex；原 HTTP 连通性测试和专用模型配置不接 Codex。
@@ -27,7 +29,7 @@
 ## 多供应商与 config.toml
 
 - `settings/presentation/codex/` 的独立 ViewModel 接设置路由，复用原供应商页的 `FloatingTabBar`、分组与输入组件；配置/模型分页，显式保存完整草稿，不往 `SettingsViewModel` 加 Codex 分支。
-- 每个供应商有独立 `CODEX_HOME`，每轮独立进程；TOML 原子写入，逐项附中文用途注释（即使系统为英文）；描述与设置页共用 `CodexConfigHelp` 和中英文资源。CLI `-c` 仅接收过滤掉空行和注释后的赋值，隔离并发配置草稿并防止项目配置重新启用原生命令。API Key 只通过 `env_key` 的进程环境变量注入，环境变量名不得覆盖运行时变量。读取模型目录必须使用未保存草稿的选项。
+- 每个供应商有独立 `CODEX_HOME`，会话独占进程并跨轮复用；TOML 在新进程启动时原子写入，逐项附中文用途注释（即使系统为英文）；描述与设置页共用 `CodexConfigHelp` 和中英文资源。CLI `-c` 仅接收过滤掉空行和注释后的赋值，隔离并发配置草稿并防止项目配置重新启用原生命令。API Key 只通过 `env_key` 的进程环境变量注入，环境变量名不得覆盖运行时变量。读取模型目录必须使用未保存草稿的选项，且使用独立短连接，不进入会话连接池。
 - 0.180.0 的 `approval_policy` 字符串仅支持 `on-request` / `never`，旧值 `untrusted` / `on-failure` 读取时迁移为 `on-request`；`web_search` 新增 `indexed`。新模型支持的 `max` / `ultra` / `persistent` 不得静默改成 `xhigh`。
 - 配置页提供下列 TOML 键的可编辑选项；类型、枚举、默认值和可用性以随包 Codex 的 config schema 为准，保存前校验，不硬编码未经该版本支持的值。
 
@@ -54,7 +56,7 @@
 - `python3 scripts/sync-codex-runtime.py` 下载固定版本的两份上游归档并校验归档与二进制 SHA-256，再生成时间戳归零的成套 `.bin` 归档、runtime 元数据、禁 native patch 的模型目录、配置 schema、LICENSE / NOTICE；升级版本/校验和只改脚本后重新生成，勿手改生成资产。压缩包使用 `.bin` 后缀，避免 Android 资产管理器按 `.gz` 自动解压。
 - 使用环境内已有程序时运行 `python3 scripts/sync-codex-runtime.py --binary <codex路径> --host-binary <host路径>`；仍校验脚本固定的两个二进制摘要，可用 `--models` / `--schema` / `--license` / `--notice` 指定离线资料。
 - `python3 scripts/test-codex-runtime.py --check-assets` 在任意架构离线核对 ARM64 ELF、双层校验和、模型目录及许可，已接 CI / `scripts/check_all.py`。
-- 在 ARM64 Linux 执行 `python3 scripts/test-codex-runtime.py`：自动解包并用本地 Responses SSE fixture 验证真实 CLI + host 的精确 HTTP 标识（含项目配置覆盖防护）、JS → App 动态工具/图片、推理、用量、跨进程恢复、取消和失败；不需要真实 Key，不访问真实供应商。测试临时目录放仓库父目录（新版 CLI 不允许在系统临时目录创建 helper aliases），并清理继承的代理变量，避免本地 fixture 请求经过外部代理。
+- 在 ARM64 Linux 执行 `python3 scripts/test-codex-runtime.py`：自动解包并用本地 Responses SSE fixture 验证真实 CLI + host 的精确 HTTP 标识（含项目配置覆盖防护）、JS → App 动态工具/图片、推理、用量、同进程连续轮次与已加载线程恢复、跨进程恢复、中断后继续和失败；不需要真实 Key，不访问真实供应商。测试临时目录放仓库父目录（新版 CLI 不允许在系统临时目录创建 helper aliases），并清理继承的代理变量，避免本地 fixture 请求经过外部代理。
 - 聚焦 Kotlin：`./gradlew :app:testUniversalDebugUnitTest --tests 'com.aicode.feature.agent.data.codex.*' --tests 'com.aicode.feature.agent.domain.workflow.AgentWorkflowRegistryTest' --tests 'com.aicode.feature.agent.data.local.dao.ChatSessionWorkspaceRefTest'`；架构检查和冒烟编译命令见根文件。
 
 协议和配置以随包二进制为准：用 `codex app-server generate-json-schema --experimental --out <目录>` 核对协议；查阅官方 [App Server](https://developers.openai.com/codex/app-server) 与 [Configuration Reference](https://developers.openai.com/codex/config-reference)，不要按最新在线示例猜测固定版本的字段。

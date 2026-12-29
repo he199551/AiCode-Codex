@@ -8,6 +8,7 @@ import kotlinx.serialization.json.*
 import java.io.Closeable
 import java.io.EOFException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
@@ -20,8 +21,11 @@ class CodexRpcClient(private val process: Process, private val identity: CodexCl
     private val sequence = AtomicLong()
     private val pending = ConcurrentHashMap<String, CompletableDeferred<JsonElement>>()
     private val messages = Channel<JsonObject>(Channel.UNLIMITED)
+    private val usageByThread = ConcurrentHashMap<String, CodexUsage>()
     private val terminalFailure = AtomicReference<Throwable?>()
+    private val closed = AtomicBoolean()
     private val stderrTail = StringBuilder()
+    val isAlive: Boolean get() = terminalFailure.get() == null && process.isAlive
 
     init {
         scope.launch {
@@ -52,7 +56,17 @@ class CodexRpcClient(private val process: Process, private val identity: CodexCl
                             if (error != null && error != JsonNull) {
                                 deferred.completeExceptionally(CodexRpcException(error.jsonObject["code"]?.jsonPrimitive?.intOrNull, redact(error.jsonObject["message"]?.jsonPrimitive?.content ?: "Codex RPC error")))
                             } else deferred.complete(message["result"] ?: JsonNull)
-                        } else messages.send(message)
+                        } else {
+                            if (message["method"]?.jsonPrimitive?.content == "thread/tokenUsage/updated") {
+                                val parameters = message.getValue("params").jsonObject
+                                val threadId = parameters.getValue("threadId").jsonPrimitive.content
+                                val usage = CodexUsage.fromJson(parameters.getValue("tokenUsage").jsonObject["total"])
+                                usageByThread.compute(threadId) { _, previous ->
+                                    if (previous == null || (usage.input >= previous.input && usage.output >= previous.output && usage.cached >= previous.cached)) usage else previous
+                                }
+                            }
+                            messages.send(message)
+                        }
                     }
                 }
             } catch (error: Throwable) {
@@ -106,7 +120,16 @@ class CodexRpcClient(private val process: Process, private val identity: CodexCl
         putJsonObject("error") { put("code", -32601); put("message", "Unsupported client request") }
     })
 
+    fun usageFor(threadId: String): CodexUsage? = usageByThread[threadId]
+
     suspend fun receive(): JsonObject = messages.receive()
+
+    suspend fun discardPendingMessages() {
+        while (true) {
+            val message = messages.tryReceive().getOrNull() ?: return
+            message["id"]?.let { reject(it) }
+        }
+    }
 
     private suspend fun write(message: JsonObject) = withContext(Dispatchers.IO) {
         writeLock.withLock {
@@ -119,6 +142,7 @@ class CodexRpcClient(private val process: Process, private val identity: CodexCl
     private fun redact(message: String): String = secrets.filter { it.isNotBlank() }.fold(message) { text, secret -> text.replace(secret, "[REDACTED]") }
 
     override fun close() {
+        if (!closed.compareAndSet(false, true)) return
         terminalFailure.compareAndSet(null, EOFException("Codex app-server closed"))
         process.destroy()
         runCatching { process.inputStream.close() }

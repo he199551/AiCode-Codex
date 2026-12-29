@@ -50,6 +50,7 @@ class CodexAgentWorkflowTest {
         every { backend.instanceId } returns "local"
         every { backend.environmentCacheKey() } returns "local-env"
         every { backends.currentBackend() } returns backend
+        every { runtime.environmentKey() } returns "local-environment"
         coEvery { runtime.start(any(), any(), any()) } returns CodexRpcClient(process, CodexClientIdentity("1.2.3"))
         coEvery { providers.getProviderById(provider.id) } returns provider
         coEvery { preferences.options(provider.id) } returns emptyMap()
@@ -92,17 +93,19 @@ class CodexAgentWorkflowTest {
                 }
             }
         }
-        val workflow = CodexAgentWorkflow(mockk<Context>(relaxed = true), runtime, providers, preferences, metadata, prompt, bridge, inputs, backends)
-        val context = AgentContext(null, null, "/project", null, reasoningEffort = requested, fastMode = true, turn = WorkflowTurnContext(
-            "run", SessionRef.Room("session"), provider.id, provider.defaultModel, state.encode(), AgentMode.BUILD, persistence
-        ))
-        val events = withContext(BackendExecutionContext.bind(backend)) { withTimeout(10_000) { workflow.executeEvents("request", context, emptyList()).toList() } }
-        assertTrue(events.last() is AgentEvent.Completed)
-        assertTrue(methods.indexOf("thread/resume") < methods.indexOf("thread/start"))
-        assertEquals(expected, turnParameters.await()["effort"]?.jsonPrimitive?.content)
-        assertEquals("fast", turnParameters.await()["serviceTier"]?.jsonPrimitive?.content)
-        coVerify { inputs.build("request", context, true) }
-        coVerify { persistence.recordLlmCall(match { it.inputTokens == 10 && it.outputTokens == 3 && it.reasoningEffort == expected }) }
-        coVerify { persistence.persistWorkflowState(match { CodexThreadState.decode(it)?.usage == CodexUsage(10, 3, 2) }) }
+        CodexSessionPool(runtime).use { pool ->
+            val workflow = CodexAgentWorkflow(mockk<Context>(relaxed = true), pool, providers, preferences, metadata, prompt, bridge, inputs, backends)
+            val context = AgentContext(null, null, "/project", null, reasoningEffort = requested, fastMode = true, turn = WorkflowTurnContext(
+                "run", SessionRef.Room("session"), provider.id, provider.defaultModel, state.encode(), AgentMode.BUILD, persistence
+            ))
+            val events = withContext(BackendExecutionContext.bind(backend)) { withTimeout(10_000) { workflow.executeEvents("request", context, emptyList()).toList() } }
+            assertTrue(events.last() is AgentEvent.Completed)
+            assertTrue(methods.indexOf("thread/resume") < methods.indexOf("thread/start"))
+            assertEquals(expected, turnParameters.await()["effort"]?.jsonPrimitive?.content)
+            assertEquals("fast", turnParameters.await()["serviceTier"]?.jsonPrimitive?.content)
+            coVerify { inputs.build("request", context, true) }
+            coVerify { persistence.recordLlmCall(match { it.inputTokens == 10 && it.outputTokens == 3 && it.reasoningEffort == expected }) }
+            coVerify { persistence.persistWorkflowState(match { CodexThreadState.decode(it)?.usage == CodexUsage(10, 3, 2) }) }
+        }
     }
 }
